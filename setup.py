@@ -26,7 +26,7 @@ setup(
     ],
     entry_points={
         "console_scripts": [
-            "readmine=readmine.github_trending:main",
+            "readmine=readmine.readmine:main",
         ],
     },
 )
