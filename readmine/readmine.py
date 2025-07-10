@@ -391,7 +391,7 @@ def get_readme_mtime(username: str, repo_name: str) -> str:
     
     return ""
 
-def print_trending_repos(since: str, repos: List[TrendingRepo], repos_in_previous_periods: set) -> (set, int):
+def print_trending_repos(since: str, repos: List[TrendingRepo], repos_in_previous_periods: set) -> (set, int, int):
     """
     Print trending repositories with color-coded output.
     
@@ -401,65 +401,84 @@ def print_trending_repos(since: str, repos: List[TrendingRepo], repos_in_previou
         repos_in_previous_periods: Set of (username, repo_name) tuples seen in previous time periods
         
     Returns:
-        Updated set of (username, repo_name) tuples from all periods, number of new READMEs downloaded
+        Tuple of (updated_repos_set, new_readmes_downloaded, readme_failures)
     """
     new_repos = 0
     downloaded = 0
+    readme_failures = 0
     time_abbr = get_time_abbreviation(since)
+    
+    # Calculate the maximum width needed for rank numbers
+    max_rank_width = len(str(len(repos)))
     
     for repo in repos:
         repo_id = (repo.username, repo.repo_name)
         is_new_in_this_run = repo_id not in repos_in_previous_periods
         repos_in_previous_periods.add(repo_id)
         
-        # First check local cache for README
+        # Check if we have a local README first
         has_local_readme = check_local_readme_cache(repo.username, repo.repo_name)
-        readme_time = get_readme_mtime(repo.username, repo.repo_name) if has_local_readme else None
+        readme_time = get_readme_mtime(repo.username, repo.repo_name) if has_local_readme else ""
         
-        # Only check remote if we don't have it locally and the repo is new in this run
-        has_remote_readme = has_local_readme  # Assume remote has it if we have it locally
+        # Only check remote if we don't have it locally and it's a new repo in this run
+        has_remote_readme = True
         if is_new_in_this_run and not has_local_readme:
             has_remote_readme = check_remote_readme_exists(repo.username, repo.repo_name)
             if has_remote_readme:
-                # If remote has it, fetch and save it
                 readme_content = fetch_github_readme(repo.username, repo.repo_name)
                 if readme_content:
                     save_readme(repo.username, repo.repo_name, readme_content)
                     readme_time = get_readme_mtime(repo.username, repo.repo_name)
                     downloaded += 1
+                else:
+                    has_remote_readme = False
+                    readme_failures += 1
+            else:
+                readme_failures += 1
+        
+        # Format the rank with consistent width
+        rank_str = f"{repo.rank:>{max_rank_width}}"
         
         if is_new_in_this_run:
             new_repos += 1
             prefix = f"{Colours.BRIGHT_GREEN}●{Colours.RESET}"
             is_recent = False
-            time_str = " " + (f"{Colours.DIM}{readme_time}{Colours.RESET}" if readme_time else " " * 16)  # 16 chars for timestamp
             if readme_time:
                 from datetime import datetime, timedelta
                 file_time = datetime.strptime(readme_time, '%Y-%m-%d %H:%M')
                 is_recent = (datetime.now() - file_time) < timedelta(days=1)
             emoji = "🔥" if is_recent else "💨"
-            readme_indicator = f" {Colours.BRIGHT_RED}R{Colours.RESET} " if not has_remote_readme else "   "  # 3 chars total
+            readme_indicator = f" {Colours.BRIGHT_RED}R{Colours.RESET} " if not has_remote_readme else "   "
             title_style = f"{Colours.BRIGHT_WHITE}"
             url_style = f"{Colours.BRIGHT_BLUE}"
             meta_style = f"{Colours.BRIGHT_WHITE}"
         else:
             prefix = f"{Colours.BRIGHT_BLACK}●{Colours.RESET}"
             emoji = "💨"
-            time_str = " " + (f"{Colours.DIM}{readme_time}{Colours.RESET}" if readme_time else " " * 16)  # 16 chars for timestamp
-            readme_indicator = f" {Colours.RED}R{Colours.RESET} " if not has_remote_readme else "   "  # 3 chars total
+            readme_indicator = f" {Colours.RED}R{Colours.RESET} " if not has_remote_readme else "   "
             title_style = f"{Colours.DIM}{Colours.WHITE}"
             url_style = f"{Colours.DIM}{Colours.BRIGHT_BLACK}"
             meta_style = f"{Colours.DIM}{Colours.BRIGHT_BLACK}"
         
+        # Format the time string with consistent width (16 chars for YYYY-MM-DD HH:MM)
+        time_str = f" {Colours.DIM}{readme_time}{Colours.RESET}" if readme_time else " " * 17  # 16 spaces + 1 for the leading space
+        
         reset = Colours.RESET
         
-        print(f"{prefix} {emoji}{readme_indicator}{title_style}{time_abbr}#{repo.rank}{time_str}{reset}\t{url_style}{repo.username}/{repo.repo_name}{reset}")
+        # Print the repository line with consistent spacing
+        print(f"{prefix} {emoji}{readme_indicator}{title_style}{time_abbr}#{rank_str}{time_str}{reset}\t{url_style}{repo.username}/{repo.repo_name}{reset}")
     
-    # Summary with colour
+    # Summary with color
     total_repos = len(repos)
     summary_style = f"{Colours.BRIGHT_GREEN}{Colours.BOLD}" if new_repos > 0 else f"{Colours.BRIGHT_YELLOW}"
-    print(f"{summary_style}{new_repos}/{total_repos} unique {since} trending repos.{Colours.RESET}")
-    return repos_in_previous_periods, downloaded
+    
+    # Add README failure info to summary
+    readme_summary = ""
+    if readme_failures > 0:
+        readme_summary = f" {Colours.RED}({readme_failures} missing READMEs){Colours.RESET}"
+    
+    print(f"{summary_style}{new_repos}/{total_repos} unique {since} trending repos.{readme_summary}{Colours.RESET}")
+    return repos_in_previous_periods, downloaded, readme_failures
 
 def ensure_readme_fetched(username: str, repo_name: str) -> bool:
     """
@@ -498,12 +517,16 @@ if __name__ == "__main__":
     
     # Get all trending repositories in order: monthly, weekly, daily
     total_downloaded = 0
+    total_failures = 0  # Track total README failures across all time periods
+    
     for since in ["monthly", "weekly", "daily"]:
         time_abbr = get_time_abbreviation(since)
         print(f"\n{Colours.BRIGHT_WHITE}=== Checking {since} trending ==={Colours.RESET}")
         repos = scraper.get_trending_repos(since=since)
-        repos_in_previous_periods, downloaded = print_trending_repos(since, repos, repos_in_previous_periods)
+        repos_in_previous_periods, downloaded, failures = print_trending_repos(since, repos, repos_in_previous_periods)
         total_downloaded += downloaded
+        total_failures += failures  # Accumulate failures across all time periods
     
-    print(f"\n{Colours.BRIGHT_CYAN}Total unique repositories trending: {len(repos_in_previous_periods)}")
-    print(f"{Colours.BRIGHT_CYAN}New READMEs downloaded this run: {total_downloaded}{Colours.RESET}")
+    # Print final summary
+    print(f"{Colours.BRIGHT_CYAN}{len(repos_in_previous_periods)} unique trending repos. {total_downloaded} new READMEs downloaded. {Colours.RED}{total_failures} missing READMEs{Colours.RESET}")
+    
