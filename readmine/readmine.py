@@ -6,7 +6,7 @@ It uses requests to fetch the webpage and BeautifulSoup to parse the HTML conten
 """
 
 # Standard library imports
-from typing import List, Optional
+from typing import List, Optional, Tuple
 from dataclasses import dataclass
 import os
 import sys
@@ -400,9 +400,9 @@ def ensure_readme_fetched(username: str, repo_name: str, verbose: bool = False) 
     
     return False
 
-def print_trending_repos(since: str, repos: List[TrendingRepo], repos_in_previous_periods: set, verbose: bool = False) -> (set, int, int):
+def print_trending_repos(since: str, repos: List[TrendingRepo], repos_in_previous_periods: set, verbose: bool = False) -> Tuple[set, int, int]:
     """
-    Print trending repositories with color-coded output.
+    Print trending repositories with colour-coded output.
     
     Args:
         since: Time period ('daily', 'weekly', 'monthly')
@@ -447,13 +447,13 @@ def print_trending_repos(since: str, repos: List[TrendingRepo], repos_in_previou
         
         # Set up display based on README status
         if has_remote_readme or has_local_readme:
-            ext_display = f"{readme_ext.upper()}"
+            ext_display = f"{readme_ext.upper()}".ljust(3)
         else:
-            # Different colors for different failure modes
+            # Different colours for different failure modes
             if failure_reason == 'no_branch':
-                ext_display = f"{Colours.BRIGHT_RED}R{Colours.RESET}"  # No main/master branch
+                ext_display = f"{Colours.BRIGHT_RED} R {Colours.RESET}"  # No main/master branch
             else:
-                ext_display = f"{Colours.BRIGHT_YELLOW}R{Colours.RESET}"  # Branch exists but no README
+                ext_display = f"{Colours.BRIGHT_MAGENTA} R {Colours.RESET}"  # Branch exists but no README
 
         if is_new_in_this_run:
             new_repos += 1
