@@ -1,13 +1,16 @@
 # ReadMine
 
-A Python tool to fetch and analyze trending GitHub repositories.
+A Python tool to fetch, cache, and analyze trending GitHub repositories with README support.
 
 ## Features
 
-- Fetch trending repositories from GitHub
-- Filter by programming language
-- View repository details including stars, forks, and description
-- Simple command-line interface
+- Fetch trending repositories from GitHub (daily, weekly, monthly)
+- Automatically download and cache README files
+- Support for both `.md` and `.rst` README formats
+- Color-coded terminal output with emoji indicators
+- Smart README detection across multiple branches and paths
+- Verbose mode for debugging and detailed information
+- Local cache to minimize network requests
 
 ## Installation
 
@@ -23,50 +26,54 @@ A Python tool to fetch and analyze trending GitHub repositories.
    source venv/bin/activate  # On Windows use: venv\Scripts\activate
    ```
 
-3. Install the package in development mode:
+3. Install the required dependencies:
    ```bash
-   pip install -e .
+   pip install -r requirements.txt
    ```
 
 ## Usage
 
-### Command Line
+### Basic Usage
 
 ```bash
-# Show help
-readmine --help
+# Show trending repositories (default: daily)
+python -m readmine.readmine
 
-# Get trending Python repositories
-readmine --language python
-
-# Get trending repositories for a specific time period
-readmine --language javascript --since weekly
+# Enable verbose output
+python -m readmine.readmine --verbose
 ```
 
-### Python API
+### Output Format
 
-```python
-from readmine.readmine import GitHubTrendingScraper
+Each repository is displayed with the following format:
 
-# Create a scraper instance
-scraper = GitHubTrendingScraper()
-
-# Get trending Python repositories
-repos = scraper.get_trending_repos(language="python")
-
-# Print repository details
-for repo in repos[:5]:
-    print(f"{repo.rank}. {repo.username}/{repo.repo_name}")
-    print(f"   {repo.description}")
-    print(f"   Stars: {repo.stars} | Forks: {repo.forks}")
-    print()
+```
+● 🔥 m#1 2025-07-10 21:51 MD user/repo
+│   │    │        └─ README timestamp (if available)
+│   │    └─ Time period (d=day, w=week, m=month)
+│   └─ Rank
+└─ Status indicator (● = new, ○ = seen before)
 ```
 
-## Available Options
+**Status Indicators:**
+- `🔥` - Recently updated (within 24 hours)
+- `💨` - Not recently updated
+- `MD`/`RST` - README format (green if exists, yellow if missing)
+- `R` in red - No main/master branch found
+- `R` in yellow - Branch exists but no README found
 
-- `--language`: Filter by programming language (e.g., python, javascript)
-- `--since`: Time range (daily, weekly, monthly) - defaults to daily
-- `--limit`: Number of repositories to show - defaults to 10
+## How It Works
+
+1. **Fetching Trends**: Uses web scraping to get trending repositories from GitHub
+2. **README Caching**:
+   - Checks local cache first (`readmes/` directory)
+   - Falls back to remote fetch if not found locally
+   - Supports multiple branches (`main`, `master`, `gh-pages`)
+   - Tries multiple paths and filename variations
+3. **Output**:
+   - Color-coded terminal output
+   - Summary of new/unique repositories
+   - Count of missing READMEs
 
 ## Requirements
 
@@ -74,6 +81,10 @@ for repo in repos[:5]:
 - requests
 - beautifulsoup4
 - lxml
+
+## Command Line Options
+
+- `--verbose`, `-v`: Enable verbose output for debugging
 
 ## License
 
