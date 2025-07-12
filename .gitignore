@@ -180,8 +180,12 @@ cython_debug/
 
 # Project specific
 readmes/*.md
+readmes/*.rst
 !readmes/README.md
+!readmes/README.rst
 
-# Keep the readmes directory but ignore all markdown files except README.md
+# Keep the readmes directory but ignore all markdown and rst files except README.md and README.rst
 readmes/**/*.md
+readmes/**/*.rst
 !readmes/README.md
+!readmes/README.rst
