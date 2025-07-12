@@ -3,9 +3,13 @@ GitHub Trending Scraper
 
 This module provides functionality to scrape trending repositories from GitHub.
 It uses requests to fetch the webpage and BeautifulSoup to parse the HTML content.
+
+WARNING: This module should only use web scraping techniques to access GitHub.
+         Direct GitHub API calls are NOT ALLOWED as they are subject to rate limits.
+         Any API calls found should be replaced with web scraping alternatives.
 """
 
-# Standard library imports
+# 1. Standard library imports
 from typing import List, Optional, Tuple
 from dataclasses import dataclass
 import os
@@ -14,12 +18,13 @@ import re
 from datetime import datetime, timedelta
 import argparse
 
-# Third-party imports
+# 2. Third-party imports
 import requests
 from bs4 import BeautifulSoup
 
-# ANSI colour codes for terminal output
+# 3. Constants and Configuration
 class Colours:
+    """ANSI colour codes for terminal output."""
     # Text styles
     RESET = '\033[0m'
     BOLD = '\033[1m'
@@ -57,24 +62,10 @@ class Colours:
     BG_CYAN = '\033[46m'
     BG_WHITE = '\033[47m'
 
-# Define a data class to store repository information
-# This makes the code more organized and type-safe
+# 4. Data Structures
 @dataclass
 class TrendingRepo:
-    """
-    Data class to store information about a trending repository.
-    
-    Attributes:
-        rank: The ranking position of the repository
-        username: GitHub username of the repository owner
-        repo_name: Name of the repository
-        url: Full URL to the repository
-        description: Repository description
-        language: Primary programming language used
-        stars_total: Number of stars the repository has
-        forks: Number of forks the repository has
-        stars_this_period: Number of stars gained in the current time period
-    """
+    """Data class to store information about a trending repository."""
     rank: int
     username: str
     repo_name: str
@@ -85,9 +76,13 @@ class TrendingRepo:
     forks: str
     stars_this_period: str
 
+# 5. Core Scraper Class
 class GitHubTrendingScraper:
     """
     A scraper for GitHub's trending repositories page.
+    
+    WARNING: This class should only use web scraping techniques to access GitHub.
+             Direct GitHub API calls are NOT ALLOWED as they are subject to rate limits.
     
     This class handles:
     - Making HTTP requests to GitHub
@@ -195,19 +190,22 @@ class GitHubTrendingScraper:
             print(f"Error parsing repo card: {e}")
             return None
     
-    def get_trending_repos(self, since: str = "daily") -> List[TrendingRepo]:
+    def get_trending_repos_in_timeframe(self, timeframe: str = "daily", verbose: bool = False) -> List[TrendingRepo]:
+        if verbose:
+            print(f"[VERBOSE] Inside get_trending_repos(timeframe={timeframe})")
         """
         Fetch trending repositories from GitHub.
         
         Args:
-            since: Time range ('daily', 'weekly', 'monthly')
+            timeframe: Time range for trending ('daily', 'weekly', 'monthly')
             
         Returns:
             A list of TrendingRepo objects containing repository information
         """
         # Build the URL based on the provided parameters
-        # Format: https://github.com/trending?since={since}
-        url = f"{self.TRENDING_URL}?since={since}"
+        # Format: https://github.com/trending?since={timeframe}
+        # Note: The GitHub API uses 'since' parameter but we expose it as 'timeframe' for clarity
+        url = f"{self.TRENDING_URL}?since={timeframe}"
         
         # Fetch the trending page
         html = self._get_page(url)
@@ -231,18 +229,17 @@ class GitHubTrendingScraper:
         
         return trending_repos
 
-def get_time_abbreviation(time_period: str) -> str:
-    """Convert time period to single-letter abbreviation."""
-    return {
-        'daily': 'd',
-        'weekly': 'w',
-        'monthly': 'm'
-    }.get(time_period, time_period)
-
+# 6. README Handling Functions
 def check_local_readme_cache(username: str, repo_name: str) -> tuple[bool, str]:
     """
     Check if we have a local copy of the README for this repository.
-    Returns a tuple of (exists, extension) where extension is either 'md' or 'rst' if found, or '' if not found.
+    
+    Args:
+        username: GitHub username
+        repo_name: Repository name
+        
+    Returns:
+        A tuple of (exists, extension) where extension is either 'md' or 'rst' if found, or '' if not found.
     """
     SCRIPT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     for ext in ['md', 'rst']:
@@ -254,7 +251,13 @@ def check_local_readme_cache(username: str, repo_name: str) -> tuple[bool, str]:
 def get_readme_mtime(username: str, repo_name: str) -> str:
     """
     Get the last modified time of the README file for a repository.
-    Returns an empty string if no README is found.
+    
+    Args:
+        username: GitHub username
+        repo_name: Repository name
+        
+    Returns:
+        Formatted datetime string if README exists, empty string otherwise
     """
     SCRIPT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     for ext in ['md', 'rst']:
@@ -264,111 +267,127 @@ def get_readme_mtime(username: str, repo_name: str) -> str:
             return datetime.fromtimestamp(mtime).strftime('%Y-%m-%d %H:%M')
     return ""
 
-def check_remote_readme_exists(username: str, repo_name: str, verbose: bool = False) -> tuple[bool, str, str]:
+def check_remote_readme_exists(username: str, repo_name: str, verbose: bool = False) -> tuple[bool, str, str, str]:
     """
-    Check if a README exists in the remote repository.
-    Returns a tuple of (exists, extension, failure_reason) where:
-    - exists: bool indicating if README was found
-    - extension: 'md' or 'rst' if found, empty string otherwise
-    - failure_reason: 'no_branch' if no main/master branch found, 
-                     'no_readme' if branch exists but no README found
+    Check if a README exists in the remote repository using web scraping only.
+    
+    WARNING: This function must not use GitHub API. It should only use web scraping
+             to avoid rate limits and API restrictions.
+    
+    Args:
+        username: GitHub username
+        repo_name: Repository name
+        verbose: Whether to print debug information
+        
+    Returns:
+        A tuple of (exists, extension, location, case) where:
+        - exists: bool indicating if README was found
+        - extension: 'md' or 'rst' if found, empty string otherwise
+        - location: 'root' or 'docs' if found, empty string otherwise
+        - case: 'upper' or 'lower' if found, empty string otherwise
     """
+    # Using web scraping to check for branches by trying the raw content URL
+    # This avoids using the GitHub API
     branches = ['main', 'master', 'gh-pages']
     paths = [
-        'README.md', 'readme.md', 'docs/README.md', 'docs/readme.md',
-        'README.rst', 'readme.rst', 'docs/README.rst', 'docs/readme.rst'
+        ('README.{ext}', 'root', 'upper'),
+        ('readme.{ext}', 'root', 'lower'),
+        ('docs/README.{ext}', 'docs', 'upper'),
+        ('docs/readme.{ext}', 'docs', 'lower'),
     ]
     
-    # First check if any branch exists
-    api_url = f"https://api.github.com/repos/{username}/{repo_name}/branches"
-    try:
-        response = requests.get(api_url, timeout=5)
-        if response.status_code == 404:
-            if verbose:
-                print(f"No branches found for {username}/{repo_name}", file=sys.stderr)
-            return False, '', 'no_branch'
-        
-        # If we can access branches, check for main/master
-        if response.status_code == 200:
-            branch_names = [b['name'] for b in response.json()]
-            if not any(branch in branch_names for branch in ['main', 'master']):
-                if verbose:
-                    print(f"No main/master branch found for {username}/{repo_name}", file=sys.stderr)
-                return False, '', 'no_branch'
-    except (requests.RequestException, requests.exceptions.ConnectionError) as e:
-        if verbose:
-            print(f"Error checking branches for {username}/{repo_name}: {e}", file=sys.stderr)
-        # Continue with default branches if we can't check
-    
-    # Rest of the function remains the same...
+    # Instead of using the API to check branches, we'll try the most common branch names
+    # and let the subsequent HEAD requests fail naturally if the branch doesn't exist
     for ext in ['md', 'rst']:
         for branch in branches:
-            url = f"https://raw.githubusercontent.com/{username}/{repo_name}/{branch}/README.{ext}"
-            try:
-                response = requests.head(url, timeout=5, allow_redirects=True)
-                if response.status_code == 200:
-                    return True, ext, ''
-            except (requests.RequestException, requests.exceptions.ConnectionError) as e:
-                if verbose:
-                    print(f"Error checking {url}: {e}", file=sys.stderr)
-                continue
-                
-        for path in paths:
-            for branch in branches:
+            for path_template, location, case in paths:
+                path = path_template.format(ext=ext)
                 url = f"https://raw.githubusercontent.com/{username}/{repo_name}/{branch}/{path}"
+                if verbose:
+                    print(f"[VERBOSE] Checking URL: {url}", file=sys.stderr)
                 try:
                     response = requests.head(url, timeout=5, allow_redirects=True)
+                    if verbose:
+                        print(f"[VERBOSE] Status code:  {url}: {response.status_code}", file=sys.stderr)
                     if response.status_code == 200:
-                        return True, ext, ''
+                        return True, ext, location, case
                 except (requests.RequestException, requests.exceptions.ConnectionError) as e:
                     if verbose:
-                        print(f"Error checking {url}: {e}", file=sys.stderr)
+                        print(f"[VERBOSE] Error checking {url}: {e}", file=sys.stderr)
                     continue
     
     if verbose:
         print(f"No README found in any standard location for {username}/{repo_name}", file=sys.stderr)
-    return False, '', 'no_readme'
+    return False, '', '', ''
 
-def fetch_github_readme(username: str, repo_name: str, ext: str, verbose: bool = False) -> Optional[str]:
+def fetch_github_readme(username: str, repo_name: str, ext: str, location: str, case: str, verbose: bool = False) -> Optional[str]:
     """
-    Fetch the README from GitHub for a repository with the specified extension.
+    Fetch README content using web scraping only.
+    
+    WARNING: This function must not use GitHub API. It should only use web scraping
+             to avoid rate limits and API restrictions.
+    
+    Args:
+        username: GitHub username
+        repo_name: Repository name
+        ext: README file extension ('md' or 'rst')
+        location: README location ('root' or 'docs')
+        case: README filename case ('upper' or 'lower')
+        verbose: Whether to print debug information
+        
+    Returns:
+        The content of the README if found, None otherwise
     """
-    branches = ['main', 'master', 'gh-pages']
-    paths = [
-        f'README.{ext}', f'readme.{ext}', 
-        f'docs/README.{ext}', f'docs/readme.{ext}'
-    ]
+    if verbose:
+        print(f"[VERBOSE] Fetching README for {username}/{repo_name} (format: {ext}, location: {location}, case: {case})", 
+              file=sys.stderr)
+    
+    # Construct the correct filename based on the case we found
+    readme_filename = f"README.{ext}" if case == 'upper' else f"readme.{ext}"
+    
+    # Determine the path based on location
+    path = f"docs/{readme_filename}" if location == 'docs' else readme_filename
+    
+    # Try main and master branches
+    branches = ['main', 'master']
+    session = requests.Session()
+    session.headers.update({
+        'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
+    })
     
     for branch in branches:
-        url = f"https://raw.githubusercontent.com/{username}/{repo_name}/{branch}/README.{ext}"
+        url = f"https://raw.githubusercontent.com/{username}/{repo_name}/{branch}/{path}"
+        if verbose:
+            print(f"[VERBOSE] Trying to fetch README from: {url}", file=sys.stderr)
+        
         try:
-            response = requests.get(url, timeout=10)
-            if response.status_code == 200 and response.text.strip():
-                return response.text
-        except (requests.RequestException, requests.exceptions.ConnectionError) as e:
-            if verbose:
-                print(f"Error fetching {url}: {e}", file=sys.stderr)
-            continue
-            
-    for path in paths:
-        for branch in branches:
-            url = f"https://raw.githubusercontent.com/{username}/{repo_name}/{branch}/{path}"
-            try:
-                response = requests.get(url, timeout=10)
-                if response.status_code == 200 and response.text.strip():
-                    return response.text
-            except (requests.RequestException, requests.exceptions.ConnectionError) as e:
+            response = session.get(url, timeout=10)
+            if response.status_code == 200:
                 if verbose:
-                    print(f"Error fetching {url}: {e}", file=sys.stderr)
-                continue
+                    print(f"[VERBOSE] Successfully fetched README from {url}", file=sys.stderr)
+                return response.text
+            elif verbose:
+                print(f"[VERBOSE] Failed to fetch README from: {url}: Status {response.status_code}", 
+                      file=sys.stderr)
+        except requests.RequestException as e:
+            if verbose:
+                print(f"[VERBOSE] Error fetching README from {url}: {e}", file=sys.stderr)
+            continue
     
     if verbose:
-        print(f"Could not find README.{ext} in any standard location for {username}/{repo_name}", file=sys.stderr)
+        print(f"[VERBOSE] Could not fetch README for {username}/{repo_name} from any branch", 
+              file=sys.stderr)
     return None
 
 def save_readme(username: str, repo_name: str, content: str, ext: str) -> None:
     """
-    Save the README content to a file with the specified extension.
+    Save the README content to a file.
+    
+    Args:
+        username: GitHub username
+        repo_name: Repository name
+        content: README content to save
+        ext: File extension ('md' or 'rst')
     """
     SCRIPT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     os.makedirs(os.path.join(SCRIPT_DIR, 'readmes'), exist_ok=True)
@@ -377,127 +396,259 @@ def save_readme(username: str, repo_name: str, content: str, ext: str) -> None:
         f.write(content)
 
 def ensure_readme_fetched(username: str, repo_name: str, verbose: bool = False) -> bool:
+    if verbose:
+        print(f"[VERBOSE] Ensuring README for {username}/{repo_name}", file=sys.stderr)
     """
     Check if we have a README in the local cache, and if not, try to fetch and save it.
     
     Args:
         username: GitHub username
         repo_name: Repository name
+        verbose: Whether to print debug information
         
     Returns:
         bool: True if we have a README (either existing or newly fetched), False otherwise
     """
+    # Check if we already have a local copy
     if check_local_readme_cache(username, repo_name):
         return True
     
-    # Try to fetch the README from the remote repository
-    has_remote_readme, ext, _ = check_remote_readme_exists(username, repo_name, verbose)
+    # Try to fetch from remote
+    if verbose:
+        print(f"[VERBOSE] Checking remote README for {username}/{repo_name}", file=sys.stderr)
+    has_remote_readme, ext, location, case = check_remote_readme_exists(username, repo_name, verbose)
+    
     if has_remote_readme:
-        readme_content = fetch_github_readme(username, repo_name, ext, verbose)
+        readme_content = fetch_github_readme(username, repo_name, ext, location, case, verbose)
         if readme_content:
             save_readme(username, repo_name, readme_content, ext)
             return True
     
     return False
 
-def print_trending_repos(since: str, repos: List[TrendingRepo], repos_in_previous_periods: set, verbose: bool = False) -> Tuple[set, int, int]:
+# 7. Display and Output Functions
+def get_time_abbreviation(time_period: str) -> str:
+    """
+    Convert a time period to its single-letter abbreviation.
+    
+    Args:
+        time_period: One of 'daily', 'weekly', 'monthly'
+        
+    Returns:
+        Single character abbreviation ('d', 'w', 'm') or the input if not recognized
+    """
+    return {
+        'daily': 'd',
+        'weekly': 'w',
+        'monthly': 'm'
+    }.get(time_period, time_period)
+
+def print_trending_repos(time_period: str, repositories: List[TrendingRepo], 
+                        previously_seen_repos: set, verbose: bool = False) -> Tuple[set, int, int]:
     """
     Print trending repositories with colour-coded output.
     
     Args:
-        since: Time period ('daily', 'weekly', 'monthly')
-        repos: List of TrendingRepo objects
-        repos_in_previous_periods: Set of (username, repo_name) tuples seen in previous time periods
+        time_period: Time period for trending ('daily', 'weekly', 'monthly')
+        repositories: List of TrendingRepo objects to display
+        previously_seen_repos: Set of (username, repo_name) tuples seen in previous periods
+        verbose: Whether to print debug information
         
     Returns:
-        Tuple of (updated_repos_set, new_readmes_downloaded, readme_failures)
+        A tuple containing:
+        - Updated set of seen repository IDs
+        - Number of new READMEs downloaded
+        - Number of README fetch failures
     """
-    new_repos = 0
-    downloaded = 0
-    readme_failures = 0
-    time_abbr = get_time_abbreviation(since)
-    max_rank_width = len(str(len(repos)))
+    new_repositories_count = 0
+    downloaded_readmes_count = 0
+    readme_fetch_failures = 0
+    time_abbreviation = get_time_abbreviation(time_period)
+    max_rank_digits = len(str(len(repositories)))
+    
+    # Stats for summary
+    readme_location_stats = {
+        'root_upper': 0, 
+        'root_lower': 0, 
+        'docs_upper': 0, 
+        'docs_lower': 0
+    }
 
-    for repo in repos:
-        repo_id = (repo.username, repo.repo_name)
-        is_new_in_this_run = repo_id not in repos_in_previous_periods
-        repos_in_previous_periods.add(repo_id)
+    for repository in repositories:
+        repository_identifier = (repository.username, repository.repo_name)
+        is_new_repository = repository_identifier not in previously_seen_repos
+        previously_seen_repos.add(repository_identifier)
 
-        has_local_readme, readme_ext = check_local_readme_cache(repo.username, repo.repo_name)
-        readme_time = get_readme_mtime(repo.username, repo.repo_name) if has_local_readme else ""
-
-        has_remote_readme = has_local_readme
-        failure_reason = ''
-        if is_new_in_this_run and not has_local_readme:
-            has_remote_readme, readme_ext, failure_reason = check_remote_readme_exists(repo.username, repo.repo_name, verbose)
+        has_cached_readme, readme_extension = check_local_readme_cache(
+            repository.username, 
+            repository.repo_name
+        )
+        readme_modification_time = get_readme_mtime(
+            repository.username, 
+            repository.repo_name
+        ) if has_cached_readme else ""
+        
+        readme_file_location = ''
+        readme_filename_case = ''
+        has_remote_readme = has_cached_readme
+        readme_fetch_error = ''
+        
+        if is_new_repository and not has_cached_readme:
+            # First try to find and fetch the README
+            has_remote_readme, ext, location, case = check_remote_readme_exists(
+                repository.username, 
+                repository.repo_name, 
+                verbose
+            )
+            
             if has_remote_readme:
-                readme_content = fetch_github_readme(repo.username, repo.repo_name, readme_ext, verbose)
+                readme_content = fetch_github_readme(
+                    repository.username, 
+                    repository.repo_name, 
+                    ext, 
+                    location, 
+                    case, 
+                    verbose
+                )
                 if readme_content:
-                    save_readme(repo.username, repo.repo_name, readme_content, readme_ext)
-                    readme_time = get_readme_mtime(repo.username, repo.repo_name)
-                    downloaded += 1
+                    save_readme(
+                        repository.username, 
+                        repository.repo_name, 
+                        readme_content, 
+                        ext
+                    )
+                    readme_modification_time = get_readme_mtime(
+                        repository.username, 
+                        repository.repo_name
+                    )
+                    downloaded_readmes_count += 1
+                    
+                    # Update location stats
+                    if location and case:
+                        stats_key = f"{location}_{case}"
+                        if stats_key in readme_location_stats:
+                            readme_location_stats[stats_key] += 1
                 else:
                     has_remote_readme = False
-                    failure_reason = 'no_readme'
-                    readme_failures += 1
+                    readme_fetch_error = 'fetch_failed'
+                    readme_fetch_failures += 1
             else:
-                readme_failures += 1
+                readme_fetch_error = 'not_found'
+                readme_fetch_failures += 1
+        elif has_cached_readme:
+            # For cached READMEs, try to infer location/case from the file
+            # This is just a best guess since we don't store this info
+            readme_file_location = 'root'  # Default assumption
+            readme_filename_case = 'upper'  # Default assumption
 
-        rank_str = f"{repo.rank:>{max_rank_width}}"
+        rank_display = f"{repository.rank:>{max_rank_digits}}"
         
         # Set up display based on README status
-        if has_remote_readme or has_local_readme:
-            ext_display = f"{readme_ext.upper()}".ljust(3)
+        if has_remote_readme or has_cached_readme:
+            extension_display = f"{readme_extension.upper()}".ljust(3)
+            location_display = ''
+            if readme_file_location and readme_filename_case:
+                stats_key = f"{readme_file_location}_{readme_filename_case}"
+                if stats_key in readme_location_stats:
+                    location_display = f"[{readme_file_location[0]}/{readme_filename_case[0]}]"
+                    if not is_new_repository:  # Only count non-new repos to avoid double-counting
+                        readme_location_stats[stats_key] += 1
         else:
-            # Different colours for different failure modes
-            if failure_reason == 'no_branch':
-                ext_display = f"{Colours.BRIGHT_RED} R {Colours.RESET}"  # No main/master branch
-            else:
-                ext_display = f"{Colours.BRIGHT_MAGENTA} R {Colours.RESET}"  # Branch exists but no README
+            extension_display = (
+                f"{Colours.BRIGHT_RED} R {Colours.RESET}" 
+                if readme_fetch_error == 'no_branch' 
+                else f"{Colours.BRIGHT_MAGENTA} R {Colours.RESET}"
+            )
+            location_display = ''
 
-        if is_new_in_this_run:
-            new_repos += 1
+        # Format the output line
+        if is_new_repository:
+            new_repositories_count += 1
             prefix = f"{Colours.BRIGHT_GREEN}●{Colours.RESET}"
             is_recent = False
-            if readme_time:
-                from datetime import datetime, timedelta
-                file_time = datetime.strptime(readme_time, '%Y-%m-%d %H:%M')
-                is_recent = (datetime.now() - file_time) < timedelta(hours=24)
+            if readme_modification_time:
+                try:
+                    file_time = datetime.strptime(readme_modification_time, '%Y-%m-%d %H:%M')
+                    is_recent = (datetime.now() - file_time) < timedelta(hours=24)
+                except ValueError:
+                    is_recent = False
             emoji = "🔥" if is_recent else "💨"
             title_style = f"{Colours.BRIGHT_WHITE}"
             url_style = f"{Colours.BRIGHT_BLUE}"
-            meta_style = f"{Colours.BRIGHT_WHITE}"
         else:
             prefix = f"{Colours.BRIGHT_BLACK}●{Colours.RESET}"
             emoji = "💨"
             title_style = f"{Colours.DIM}{Colours.WHITE}"
             url_style = f"{Colours.DIM}{Colours.BRIGHT_BLACK}"
-            meta_style = f"{Colours.DIM}{Colours.BRIGHT_BLACK}"
 
-        time_str = f" {Colours.DIM}{readme_time}{Colours.RESET}" if readme_time else " " * 17
-        reset = Colours.RESET
+        time_display = f" {Colours.DIM}{readme_modification_time}{Colours.RESET}" if readme_modification_time else ""
         
-        # Print the repository line with consistent spacing
-        print(f"{prefix} {emoji} {title_style}{time_abbr}#{rank_str}{time_str} {ext_display} {url_style}{repo.username}/{repo.repo_name}{reset}")
+        # Print the repository line
+        print(f"{prefix} {emoji} {time_abbreviation}#{rank_display}{time_display}  "
+              f"{title_style}{repository.username}/{repository.repo_name}{Colours.RESET}  "
+              f"{url_style}{repository.url}{Colours.RESET}")
+        
+        if repository.description:
+            print(f"     {Colours.DIM}{repository.description}{Colours.RESET}")
+        
+        # Print README status
+        if has_remote_readme or has_cached_readme:
+            print(f"     {Colours.GREEN}✓{Colours.RESET} README.{readme_extension} {location_display}")
+        elif readme_fetch_error == 'no_branch':
+            print(f"     {Colours.RED}✗ No README found in any branch{Colours.RESET}")
+        elif readme_fetch_error == 'not_found':
+            print(f"     {Colours.YELLOW}✗ No README found{Colours.RESET}")
+        elif readme_fetch_error == 'fetch_failed':
+            print(f"     {Colours.RED}✗ Failed to fetch README{Colours.RESET}")
+        
+        print()  # Add space between repositories
     
-    # Summary with colour
-    total_repos = len(repos)
-    summary_style = f"{Colours.BRIGHT_GREEN}{Colours.BOLD}" if new_repos > 0 else f"{Colours.BRIGHT_YELLOW}"
+    # Print summary
+    total_repos = len(repositories)
+    summary = f"{new_repositories_count}/{total_repos} unique {time_period} trending repos"
     
-    readme_summary = ""
-    if readme_failures > 0:
-        readme_summary = f" {Colours.RED}({readme_failures} missing READMEs){Colours.RESET}"
+    # Add README location stats if any
+    readme_stats = []
+    for loc in ['root', 'docs']:
+        for case in ['upper', 'lower']:
+            count = readme_location_stats.get(f"{loc}_{case}", 0)
+            if count > 0:
+                readme_stats.append(f"{loc[0]}{case[0]}:{count}")
+    
+    if readme_stats:
+        summary += f" ({', '.join(readme_stats)})"
+    
+    print(f"{Colours.BRIGHT_CYAN}{summary}{Colours.RESET}")
+    
+    return previously_seen_repos, downloaded_readmes_count, readme_fetch_failures
 
-    print(f"{summary_style}{new_repos}/{total_repos} unique {since} trending repos.{readme_summary}{Colours.RESET}")
-    return repos_in_previous_periods, downloaded, readme_failures
-
+# 8. Main Application Flow
 def parse_args():
-    """Parse command line arguments."""
+    """
+    Parse command line arguments.
+    
+    Returns:
+        Parsed arguments object
+    """
     parser = argparse.ArgumentParser(description='Check GitHub trending repositories.')
-    parser.add_argument('--verbose', '-v', action='store_true', help='Enable verbose output')
+    parser.add_argument('--verbose', '-v', action='store_true', 
+                       help='Enable verbose output')
     return parser.parse_args()
 
 def main():
+    """Main entry point for the GitHub trending scraper.
+    
+    The script processes trending repositories in the following order:
+    1. Fetches all trending repositories for each time period (monthly → weekly → daily)
+    2. For each repository, checks if a README exists in the local cache
+    3. If not found locally, attempts to fetch and cache the README from GitHub
+    4. Displays results with color-coded output
+    
+    The processing order (monthly → weekly → daily) is chosen to prioritize longer-term trends first,
+    and to handle deduplication of repositories that appear in multiple time periods.
+    
+    READMEs are only fetched when needed (not found in cache) to minimize network requests.
+    """
     args = parse_args()
     
     # Enable ANSI colour support on Windows
@@ -507,23 +658,42 @@ def main():
     # Create a scraper instance
     scraper = GitHubTrendingScraper()
     
-    # Set to store repository IDs as (username, repo_name) tuples that we've seen in previous time periods
+    # Track repositories we've already seen across all time periods to avoid duplicates
+    # This set stores tuples of (username, repo_name)
     repos_in_previous_periods = set()
     
-    # Get all trending repositories in order: monthly, weekly, daily
+    # Process each time period in order from longest to shortest (monthly → weekly → daily)
+    # This ordering helps prioritize longer-term trends first and handles deduplication
     total_downloaded = 0
-    total_failures = 0  # Track total README failures across all time periods
+    total_failures = 0  # Track total README fetch failures across all time periods
     
-    for since in ["monthly", "weekly", "daily"]:
-        time_abbr = get_time_abbreviation(since)
-        print(f"\n{Colours.BRIGHT_WHITE}=== Checking {since} trending ==={Colours.RESET}")
-        repos = scraper.get_trending_repos(since=since)
-        repos_in_previous_periods, downloaded, failures = print_trending_repos(since, repos, repos_in_previous_periods, args.verbose)
+    for timeframe in ["monthly", "weekly", "daily"]:
+        time_abbr = get_time_abbreviation(timeframe)
+        print(f"\n{Colours.BRIGHT_WHITE}=== Checking {timeframe} trending ==={Colours.RESET}")
+        
+        if args.verbose:
+            print(f"[VERBOSE] Fetching {timeframe} trending repositories...", file=sys.stderr)
+        
+        # Get trending repositories for this timeframe
+        # Note: This only fetches the repository metadata, not READMEs
+        repos = scraper.get_trending_repos_in_timeframe(timeframe=timeframe, verbose=args.verbose)
+        
+        if args.verbose:
+            print(f"[VERBOSE] Found {len(repos)} {timeframe} trending repositories", file=sys.stderr)
+        
+        # Display the repositories, check for READMEs, and track statistics
+        # This is where README checking/fetching actually happens via print_trending_repos()
+        repos_in_previous_periods, downloaded, failures = print_trending_repos(
+            timeframe, repos, repos_in_previous_periods, args.verbose
+        )
+        
         total_downloaded += downloaded
         total_failures += failures  # Accumulate failures across all time periods
     
     # Print final summary
-    print(f"{Colours.BRIGHT_CYAN}{len(repos_in_previous_periods)} unique trending repos. {total_downloaded} new READMEs downloaded. {Colours.RED}{total_failures} missing READMEs{Colours.RESET}")
+    print(f"\n{Colours.BRIGHT_CYAN}{len(repos_in_previous_periods)} unique trending repos. "
+          f"{total_downloaded} new READMEs downloaded. "
+          f"{Colours.RED if total_failures > 0 else Colours.RESET}{total_failures} missing READMEs{Colours.RESET}")
 
 if __name__ == "__main__":
     main()
