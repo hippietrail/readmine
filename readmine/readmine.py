@@ -294,11 +294,13 @@ def check_remote_readme_exists(username: str, repo_name: str, verbose: bool = Fa
         ('readme.{ext}', 'root', 'lower'),
         ('docs/README.{ext}', 'docs', 'upper'),
         ('docs/readme.{ext}', 'docs', 'lower'),
+        ('.github/README.{ext}', '.github', 'upper'),
+        ('.github/readme.{ext}', '.github', 'lower'),
     ]
     
     # Instead of using the API to check branches, we'll try the most common branch names
     # and let the subsequent HEAD requests fail naturally if the branch doesn't exist
-    for ext in ['md', 'rst']:
+    for ext in ['md', 'rst', 'adoc']:
         for branch in branches:
             for path_template, location, case in paths:
                 path = path_template.format(ext=ext)
@@ -331,22 +333,21 @@ def fetch_github_readme(username: str, repo_name: str, ext: str, location: str, 
         username: GitHub username
         repo_name: Repository name
         ext: README file extension ('md' or 'rst')
-        location: README location ('root' or 'docs')
+        location: README location ('root', 'docs', or '.github')
         case: README filename case ('upper' or 'lower')
         verbose: Whether to print debug information
         
     Returns:
         The content of the README if found, None otherwise
     """
-    if verbose:
-        print(f"[VERBOSE] Fetching README for {username}/{repo_name} (format: {ext}, location: {location}, case: {case})", 
-              file=sys.stderr)
-    
     # Construct the correct filename based on the case we found
     readme_filename = f"README.{ext}" if case == 'upper' else f"readme.{ext}"
     
     # Determine the path based on location
-    path = f"docs/{readme_filename}" if location == 'docs' else readme_filename
+    if location == 'root':
+        path = readme_filename
+    else:
+        path = f"{location}/{readme_filename}"
     
     # Try main and master branches
     branches = ['main', 'master']
@@ -367,16 +368,14 @@ def fetch_github_readme(username: str, repo_name: str, ext: str, location: str, 
                     print(f"[VERBOSE] Successfully fetched README from {url}", file=sys.stderr)
                 return response.text
             elif verbose:
-                print(f"[VERBOSE] Failed to fetch README from: {url}: Status {response.status_code}", 
-                      file=sys.stderr)
-        except requests.RequestException as e:
+                print(f"[VERBOSE] Failed to fetch README from: {url}: Status {response.status_code}", file=sys.stderr)
+        except (requests.RequestException, requests.exceptions.ConnectionError) as e:
             if verbose:
-                print(f"[VERBOSE] Error fetching README from {url}: {e}", file=sys.stderr)
+                print(f"[VERBOSE] Error fetching {url}: {e}", file=sys.stderr)
             continue
     
     if verbose:
-        print(f"[VERBOSE] Could not fetch README for {username}/{repo_name} from any branch", 
-              file=sys.stderr)
+        print(f"[VERBOSE] Could not fetch README for {username}/{repo_name} from any branch", file=sys.stderr)
     return None
 
 def save_readme(username: str, repo_name: str, content: str, ext: str) -> None:
