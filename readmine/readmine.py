@@ -239,10 +239,11 @@ def check_local_readme_cache(username: str, repo_name: str) -> tuple[bool, str]:
         repo_name: Repository name
         
     Returns:
-        A tuple of (exists, extension) where extension is either 'md' or 'rst' if found, or '' if not found.
+        A tuple of (exists, ext) where exists is a boolean indicating if the file exists
+        and ext is the file extension if found, or empty string if not found.
     """
     SCRIPT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    for ext in ['md', 'rst']:
+    for ext in ['md', 'rst', 'adoc']:
         readme_path = os.path.join(SCRIPT_DIR, 'readmes', f"{username}_{repo_name}.{ext}")
         if os.path.exists(readme_path) and os.path.getsize(readme_path) > 0:
             return True, ext
