@@ -184,8 +184,10 @@ readmes/*.rst
 !readmes/README.md
 !readmes/README.rst
 
-# Keep the readmes directory but ignore all markdown and rst files except README.md and README.rst
+# Keep the readmes directory but ignore all markdown, rst, and adoc files except README.md and README.rst
 readmes/**/*.md
 readmes/**/*.rst
+readmes/**/*.adoc
 !readmes/README.md
 !readmes/README.rst
+!readmes/README.adoc
