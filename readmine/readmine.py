@@ -305,7 +305,7 @@ def check_remote_readme_exists(username: str, repo_name: str, verbose: bool = Fa
         for branch in branches:
             for path_template, location, case in paths:
                 path = path_template.format(ext=ext)
-                url = f"https://raw.githubusercontent.com/{username}/{repo_name}/{branch}/{path}"
+                url = f"https://raw.githubusercontent.com/{username}/{repo_name}/refs/heads/{branch}/{path}"
                 if verbose:
                     print(f"[VERBOSE] Checking URL: {url}", file=sys.stderr)
                 try:
