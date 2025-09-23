@@ -289,7 +289,7 @@ def check_remote_readme_exists(username: str, repo_name: str, verbose: bool = Fa
     """
     # Using web scraping to check for branches by trying the raw content URL
     # This avoids using the GitHub API
-    branches = ['main', 'master', 'gh-pages']
+    branches = ['main', 'master', 'develop', 'gh-pages']
     paths = [
         ('README.{ext}', 'root', 'upper'),
         ('readme.{ext}', 'root', 'lower'),
