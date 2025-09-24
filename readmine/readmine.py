@@ -261,14 +261,20 @@ def get_readme_mtime(username: str, repo_name: str) -> str:
         Formatted datetime string if README exists, empty string otherwise
     """
     SCRIPT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    for ext in ['md', 'rst']:
+    for ext in ['md', 'rst', 'adoc']:
         readme_path = os.path.join(SCRIPT_DIR, 'readmes', f"{username}_{repo_name}.{ext}")
         if os.path.exists(readme_path):
             mtime = os.path.getmtime(readme_path)
             return datetime.fromtimestamp(mtime).strftime('%Y-%m-%d %H:%M')
     return ""
 
-def check_remote_readme_exists(username: str, repo_name: str, verbose: bool = False) -> tuple[bool, str, str, str]:
+def check_remote_readme_exists(username: str, repo_name: str, verbose: bool = False) -> tuple[
+    bool, # README exists
+    str, # branch
+    str, # location
+    str, # case
+    str, # extension
+    ]:
     """
     Check if a README exists in the remote repository using web scraping only.
     
@@ -281,15 +287,16 @@ def check_remote_readme_exists(username: str, repo_name: str, verbose: bool = Fa
         verbose: Whether to print debug information
         
     Returns:
-        A tuple of (exists, extension, location, case) where:
+        A tuple of (exists, extension, location, case, branch) where:
         - exists: bool indicating if README was found
-        - extension: 'md' or 'rst' if found, empty string otherwise
+        - branch: name of the branch where README was found, empty string otherwise
         - location: 'root' or 'docs' if found, empty string otherwise
         - case: 'upper' or 'lower' if found, empty string otherwise
+        - extension: 'md', 'rst', or 'adoc' if found, empty string otherwise
     """
     # Using web scraping to check for branches by trying the raw content URL
     # This avoids using the GitHub API
-    branches = ['main', 'master', 'develop', 'gh-pages']
+    branches = ['main', 'master', 'develop', 'current', 'gh-pages']
     paths = [
         ('README.{ext}', 'root', 'upper'),
         ('readme.{ext}', 'root', 'lower'),
@@ -302,28 +309,43 @@ def check_remote_readme_exists(username: str, repo_name: str, verbose: bool = Fa
     # Instead of using the API to check branches, we'll try the most common branch names
     # and let the subsequent HEAD requests fail naturally if the branch doesn't exist
     for ext in ['md', 'rst', 'adoc']:
-        for branch in branches:
-            for path_template, location, case in paths:
-                path = path_template.format(ext=ext)
-                url = f"https://raw.githubusercontent.com/{username}/{repo_name}/refs/heads/{branch}/{path}"
+        if verbose:
+            print(f"[VERBOSE] ... extension: {ext}", file=sys.stderr)
+        for path_template, location, case in paths:
+            if verbose:
+                print(f"[VERBOSE] ... path: {path_template}", file=sys.stderr)
+            for branch in branches:
                 if verbose:
-                    print(f"[VERBOSE] Checking URL: {url}", file=sys.stderr)
+                    print(f"[VERBOSE] ... branch: {branch}", file=sys.stderr)
+                path = path_template.format(ext=ext)
+                # Construct the correct raw GitHub URL
+                url = f"https://raw.githubusercontent.com/{username}/{repo_name}/{branch}/{path}"
+                # if verbose:
+                #     print(f"[VERBOSE] Checking URL: {url}", file=sys.stderr)
                 try:
                     response = requests.head(url, timeout=5, allow_redirects=True)
                     if verbose:
                         print(f"[VERBOSE] Status code:  {url}: {response.status_code}", file=sys.stderr)
                     if response.status_code == 200:
-                        return True, ext, location, case
+                        if verbose:
+                            print(f"[VERBOSE] Found README at {url}", file=sys.stderr)
+                        return True, branch, location, case, ext
                 except (requests.RequestException, requests.exceptions.ConnectionError) as e:
                     if verbose:
                         print(f"[VERBOSE] Error checking {url}: {e}", file=sys.stderr)
-                    continue
+                    # continue
+            if verbose:
+                print(f"[VERBOSE] ... end of branch: {branch}", file=sys.stderr)
+        if verbose:
+            print(f"[VERBOSE] ... end of path: {path_template}", file=sys.stderr)
+    if verbose:
+        print(f"[VERBOSE] ... end of extension: {ext}", file=sys.stderr)
     
     if verbose:
         print(f"No README found in any standard location for {username}/{repo_name}", file=sys.stderr)
-    return False, '', '', ''
+    return False, '', '', '', ''
 
-def fetch_github_readme(username: str, repo_name: str, ext: str, location: str, case: str, verbose: bool = False) -> Optional[str]:
+def fetch_github_readme(username: str, repo_name: str, branch: str, location: str, case: str, ext: str, verbose: bool = False) -> Optional[str]:
     """
     Fetch README content using web scraping only.
     
@@ -333,7 +355,7 @@ def fetch_github_readme(username: str, repo_name: str, ext: str, location: str, 
     Args:
         username: GitHub username
         repo_name: Repository name
-        ext: README file extension ('md' or 'rst')
+        ext: README file extension ('md', 'rst', or 'adoc')
         location: README location ('root', 'docs', or '.github')
         case: README filename case ('upper' or 'lower')
         verbose: Whether to print debug information
@@ -350,30 +372,27 @@ def fetch_github_readme(username: str, repo_name: str, ext: str, location: str, 
     else:
         path = f"{location}/{readme_filename}"
     
-    # Try main and master branches
-    branches = ['main', 'master']
     session = requests.Session()
     session.headers.update({
         'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
     })
     
-    for branch in branches:
-        url = f"https://raw.githubusercontent.com/{username}/{repo_name}/{branch}/{path}"
-        if verbose:
-            print(f"[VERBOSE] Trying to fetch README from: {url}", file=sys.stderr)
-        
-        try:
-            response = session.get(url, timeout=10)
-            if response.status_code == 200:
-                if verbose:
-                    print(f"[VERBOSE] Successfully fetched README from {url}", file=sys.stderr)
-                return response.text
-            elif verbose:
-                print(f"[VERBOSE] Failed to fetch README from: {url}: Status {response.status_code}", file=sys.stderr)
-        except (requests.RequestException, requests.exceptions.ConnectionError) as e:
+    url = f"https://raw.githubusercontent.com/{username}/{repo_name}/{branch}/{path}"
+    if verbose:
+        print(f"[VERBOSE] Trying to fetch README from: {url}", file=sys.stderr)
+    
+    try:
+        response = session.get(url, timeout=10)
+        if response.status_code == 200:
+            if verbose:
+                print(f"[VERBOSE] Successfully fetched README from {url}", file=sys.stderr)
+            return response.text
+        # elif verbose:
+        #     print(f"[VERBOSE] Failed to fetch README from: {url}: Status {response.status_code}", file=sys.stderr)
+    except (requests.RequestException, requests.exceptions.ConnectionError) as e:
             if verbose:
                 print(f"[VERBOSE] Error fetching {url}: {e}", file=sys.stderr)
-            continue
+            # continue
     
     if verbose:
         print(f"[VERBOSE] Could not fetch README for {username}/{repo_name} from any branch", file=sys.stderr)
@@ -387,7 +406,7 @@ def save_readme(username: str, repo_name: str, content: str, ext: str) -> None:
         username: GitHub username
         repo_name: Repository name
         content: README content to save
-        ext: File extension ('md' or 'rst')
+        ext: File extension ('md', 'rst', or 'adoc')
     """
     SCRIPT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     os.makedirs(os.path.join(SCRIPT_DIR, 'readmes'), exist_ok=True)
@@ -416,10 +435,10 @@ def ensure_readme_fetched(username: str, repo_name: str, verbose: bool = False) 
     # Try to fetch from remote
     if verbose:
         print(f"[VERBOSE] Checking remote README for {username}/{repo_name}", file=sys.stderr)
-    has_remote_readme, ext, location, case = check_remote_readme_exists(username, repo_name, verbose)
+    has_remote_readme, branch, location, case, ext = check_remote_readme_exists(username, repo_name, verbose)
     
     if has_remote_readme:
-        readme_content = fetch_github_readme(username, repo_name, ext, location, case, verbose)
+        readme_content = fetch_github_readme(username, repo_name, branch, location, case, ext, verbose)
         if readme_content:
             save_readme(username, repo_name, readme_content, ext)
             return True
@@ -495,19 +514,20 @@ def print_trending_repos(time_period: str, repositories: List[TrendingRepo],
         
         if is_new_repository and not has_cached_readme:
             # First try to find and fetch the README
-            has_remote_readme, ext, location, case = check_remote_readme_exists(
+            has_remote_readme, branch, location, case, ext = check_remote_readme_exists(
                 repository.username, 
                 repository.repo_name, 
                 verbose
             )
-            
+
             if has_remote_readme:
                 readme_content = fetch_github_readme(
                     repository.username, 
                     repository.repo_name, 
-                    ext, 
+                    branch, 
                     location, 
                     case, 
+                    ext,
                     verbose
                 )
                 if readme_content:
