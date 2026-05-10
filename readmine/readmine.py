@@ -243,7 +243,7 @@ def check_local_readme_cache(username: str, repo_name: str) -> tuple[bool, str]:
         and ext is the file extension if found, or empty string if not found.
     """
     SCRIPT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    for ext in ['md', 'rst', 'adoc']:
+    for ext in ['md', 'MD', 'rst', 'RST', 'adoc', 'ADOC']:
         readme_path = os.path.join(SCRIPT_DIR, 'readmes', f"{username}_{repo_name}.{ext}")
         if os.path.exists(readme_path) and os.path.getsize(readme_path) > 0:
             return True, ext
@@ -261,7 +261,7 @@ def get_readme_mtime(username: str, repo_name: str) -> str:
         Formatted datetime string if README exists, empty string otherwise
     """
     SCRIPT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    for ext in ['md', 'rst', 'adoc']:
+    for ext in ['md', 'MD', 'rst', 'RST', 'adoc', 'ADOC']:
         readme_path = os.path.join(SCRIPT_DIR, 'readmes', f"{username}_{repo_name}.{ext}")
         if os.path.exists(readme_path):
             mtime = os.path.getmtime(readme_path)
@@ -308,7 +308,7 @@ def check_remote_readme_exists(username: str, repo_name: str, verbose: bool = Fa
     
     # Instead of using the API to check branches, we'll try the most common branch names
     # and let the subsequent HEAD requests fail naturally if the branch doesn't exist
-    for ext in ['md', 'rst', 'adoc']:
+    for ext in ['md', 'MD', 'rst', 'RST', 'adoc', 'ADOC']:
         if verbose:
             print(f"[VERBOSE] ... extension: {ext}", file=sys.stderr)
         for path_template, location, case in paths:
@@ -319,7 +319,9 @@ def check_remote_readme_exists(username: str, repo_name: str, verbose: bool = Fa
                     print(f"[VERBOSE] ... branch: {branch}", file=sys.stderr)
                 path = path_template.format(ext=ext)
                 # Construct the correct raw GitHub URL
+                # GitHub seems to change the way the raw URL is built semi-regularly
                 url = f"https://raw.githubusercontent.com/{username}/{repo_name}/{branch}/{path}"
+                
                 # if verbose:
                 #     print(f"[VERBOSE] Checking URL: {url}", file=sys.stderr)
                 try:
@@ -377,7 +379,9 @@ def fetch_github_readme(username: str, repo_name: str, branch: str, location: st
         'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
     })
     
+    # GitHub raw content URL format changed semi-regularly
     url = f"https://raw.githubusercontent.com/{username}/{repo_name}/{branch}/{path}"
+
     if verbose:
         print(f"[VERBOSE] Trying to fetch README from: {url}", file=sys.stderr)
     
